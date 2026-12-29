@@ -49,6 +49,8 @@ FORBIDDEN_HTML = (
     (re.compile(r"<\s*(marquee|blink)\b", re.I), "D7: marquee か blink を使っている"),
     (re.compile(r"\bautoplay\b", re.I), "D7: 自動再生（autoplay）を使っている"),
 )
+# 文の終わり。かぎかっこや丸かっこを閉じる直前の句点は、文の途中とみなす
+SENTENCE_END = re.compile(r"[。！？]+(?![」』）])")
 MOTION = re.compile(r"@keyframes|\banimation\s*:|\btransition\s*:|scroll-behavior\s*:\s*smooth", re.I)
 
 DESCRIPTION_MAX = 1024
@@ -210,6 +212,11 @@ def companion_dirs(skills_root: Path = SKILLS_ROOT) -> list[Path]:
     return sorted(d for d in skills_root.iterdir() if d.is_dir() and d.name != BASE_SKILL)
 
 
+def count_sentences(text: str) -> int:
+    """文の数を返す。最後の文に句点がなくても1文と数える。"""
+    return sum(1 for part in SENTENCE_END.split(text) if re.search(r"\w", part))
+
+
 class _Structure(HTMLParser):
     """4層の構造を数える。data-layer の付いた要素、折りたたみ、リストを追う。"""
 
@@ -237,6 +244,16 @@ class _Structure(HTMLParser):
                 return node["layer"]
         return None
 
+    def _close_open_item(self) -> None:
+        """終了タグを省いた li を、次の li が始まる前に閉じる。"""
+        for depth in range(len(self.stack) - 1, -1, -1):
+            if self.stack[depth]["tag"] in ("ul", "ol"):
+                return
+            if self.stack[depth]["tag"] == "li":
+                while len(self.stack) > depth:
+                    self._close(self.stack.pop())
+                return
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attr = dict(attrs)
         if attr.get("id"):
@@ -257,6 +274,8 @@ class _Structure(HTMLParser):
                 if node["tag"] == "details":
                     node["summary"] = True
                     break
+        if tag == "li":
+            self._close_open_item()
         if tag == "li" and self.stack and self.stack[-1]["tag"] in ("ul", "ol"):
             self.stack[-1]["items"] += 1
         if tag == "a" and attr.get("href") == "#map":
@@ -282,7 +301,7 @@ class _Structure(HTMLParser):
                 "back": False,
                 "visible": visible,
                 "visible_item": visible_item,
-                "sentences": 0,
+                "text": "",
             }
         )
 
@@ -290,8 +309,10 @@ class _Structure(HTMLParser):
         if self._layer() == "0" and not self._inside("script") and not self._inside("style"):
             self.l0_chars += len(re.sub(r"\s+", "", data))
         for node in reversed(self.stack):
+            if node["tag"] == "details":
+                break  # 折りたたみの中の文は、見えている項目の文に数えない
             if node["visible_item"]:
-                node["sentences"] += data.count("。")
+                node["text"] += data
                 break
 
     def handle_endtag(self, tag: str) -> None:
@@ -310,8 +331,10 @@ class _Structure(HTMLParser):
             self.long_lists.append((node["tag"], node["items"]))
         if node["layer"] == "1" and not node["back"]:
             self.l1_without_back += 1
-        if node["visible_item"] and node["sentences"] > ITEM_SENTENCES_MAX:
-            self.long_items.append(node["sentences"])
+        if node["visible_item"]:
+            sentences = count_sentences(node["text"])
+            if sentences > ITEM_SENTENCES_MAX:
+                self.long_items.append(sentences)
 
     def close(self) -> None:
         super().close()

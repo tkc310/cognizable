@@ -192,6 +192,23 @@ class CheckHtmlTest(unittest.TestCase):
         html = HTML_OK.replace("<li>d</li>", "<li>一。二。</li>")
         self.assertEqual(check.check_html(html), [])
 
+    def test_last_sentence_without_period_is_counted(self):
+        self.assert_problem(HTML_OK.replace("<li>d</li>", "<li>一。二。三</li>"), "文を超える項目")
+
+    def test_period_before_closing_bracket_is_not_a_sentence_end(self):
+        html = HTML_OK.replace("<li>d</li>", "<li>「はい。」と答える。次へ進む（1回だけ。）。</li>")
+        self.assertEqual(check.check_html(html), [])
+
+    def test_details_inside_visible_item_is_not_counted(self):
+        folded = "<li>一。二。<details><summary>三。</summary>四。五。</details></li>"
+        self.assertEqual(check.check_html(HTML_OK.replace("<li>d</li>", folded)), [])
+
+    def test_items_without_end_tag_are_counted_separately(self):
+        items = "<li>a</li><li>b</li><li>c</li><li>d</li></ul>"
+        html = HTML_OK.replace(items, "<li>一。二。<li>一。二。</ul>")
+        self.assertEqual(check.check_html(html), [])
+        self.assert_problem(HTML_OK.replace(items, "<li>a" * 5 + "</ul>"), "5 項目")
+
     def test_long_item_inside_details_is_allowed(self):
         html = HTML_OK.replace("<li>6</li>", "<li>一。二。三。</li>")
         self.assertEqual(check.check_html(html), [])
@@ -199,6 +216,12 @@ class CheckHtmlTest(unittest.TestCase):
     def test_layer0_too_long(self):
         html = HTML_OK.replace("<br></section>", "<p>" + "あ" * 601 + "</p></section>")
         self.assertTrue(any("L0 の文字数" in p for p in check.check_html(html)))
+
+    def test_layer0_at_the_limit_is_allowed(self):
+        # HTML_OK の L0 には、もともと a、b、c の3字がある
+        html = HTML_OK.replace("<br></section>", "<p>" + "あ" * (check.L0_CHARS_MAX - 3) + "</p></section>")
+        self.assertEqual(check.check_html(html), [])
+        self.assert_problem(html.replace("</p>", "あ</p>"), "L0 の文字数")
 
     def test_layer0_whitespace_is_not_counted(self):
         html = HTML_OK.replace("<br></section>", "<p>" + "あ \n" * 590 + "</p></section>")
@@ -296,6 +319,9 @@ class CheckDesignTest(unittest.TestCase):
 
 
 class MainTest(unittest.TestCase):
+    def test_repository_passes_without_arguments(self):
+        self.assertEqual(check.main([]), 0)
+
     def test_html_argument_checks_the_file(self):
         self.assertEqual(check.main([str(check.TEMPLATE_PATH)]), 0)
 

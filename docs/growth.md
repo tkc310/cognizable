@@ -50,7 +50,7 @@ cognizable は、使って合わなかった出力を記録し、記録がたま
 
 1. SKILL.md を直す。
 2. 反映した記録の「状態」を `反映済み` に、見送った記録を `見送り` に書き換える。
-3. SKILL.md の `metadata.version` を上げる。ルールを足したら2桁目、文言や例だけ直したら3桁目を上げる。
+3. 5つの SKILL.md の `metadata.version` を、同じ値に上げる。ルール、スキル、参照ファイル、フックのどれかを足したら2桁目、文言や例だけ直したら3桁目を上げる。
 4. `CHANGELOG.md` に、どのルールをどう直したかを1行ずつ書く。
 5. `python3 scripts/check.py` と `python3 -m unittest discover -s tests` を通す。
 6. PR を出す。
