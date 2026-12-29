@@ -10,6 +10,7 @@ cognizable は、使って合わなかった出力を記録し、記録がたま
 | [`skills/cognizable/references/design.md`](../skills/cognizable/references/design.md) | デザイン規則 D1〜D13 の全体 |
 | [`skills/cognizable/references/transform.md`](../skills/cognizable/references/transform.md) | 資料を4層の成果物に変換する手順 |
 | [`skills/cognizable/references/code.md`](../skills/cognizable/references/code.md) | ソースコードを変換する手順 |
+| [`skills/cognizable/references/dialogue.md`](../skills/cognizable/references/dialogue.md) | 読み手に問いを出して返信を待つときの決まり |
 | [`docs/research/evidence.md`](research/evidence.md) | ルールと規則ごとの根拠と、証拠の強さ |
 | [`docs/persona.md`](persona.md) | cognizable が想定する読み手像 |
 | [`docs/trials/`](trials/) | スキルを実際の題材で試したときに、エージェントが気づいた点の記録 |
@@ -49,7 +50,7 @@ cognizable は、使って合わなかった出力を記録し、記録がたま
 
 1. SKILL.md を直す。
 2. 反映した記録の「状態」を `反映済み` に、見送った記録を `見送り` に書き換える。
-3. SKILL.md の `metadata.version` を上げる。ルールを足したら2桁目、文言や例だけ直したら3桁目を上げる。
+3. 5つの SKILL.md の `metadata.version` を、同じ値に上げる。ルール、スキル、参照ファイル、フックのどれかを足したら2桁目、文言や例だけ直したら3桁目を上げる。
 4. `CHANGELOG.md` に、どのルールをどう直したかを1行ずつ書く。
 5. `python3 scripts/check.py` と `python3 -m unittest discover -s tests` を通す。
 6. PR を出す。
