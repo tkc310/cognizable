@@ -184,6 +184,26 @@ class CheckHtmlTest(unittest.TestCase):
     def test_long_visible_list(self):
         self.assert_problem(HTML_OK.replace("<li>d</li>", "<li>d</li><li>e</li>"), "R5")
 
+    def test_long_item_in_visible_list(self):
+        html = HTML_OK.replace("<li>d</li>", "<li>一。二。三。</li>")
+        self.assertTrue(any("文を超える項目" in p for p in check.check_html(html)))
+
+    def test_two_sentence_item_is_allowed(self):
+        html = HTML_OK.replace("<li>d</li>", "<li>一。二。</li>")
+        self.assertEqual(check.check_html(html), [])
+
+    def test_long_item_inside_details_is_allowed(self):
+        html = HTML_OK.replace("<li>6</li>", "<li>一。二。三。</li>")
+        self.assertEqual(check.check_html(html), [])
+
+    def test_layer0_too_long(self):
+        html = HTML_OK.replace("<br></section>", "<p>" + "あ" * 601 + "</p></section>")
+        self.assertTrue(any("L0 の文字数" in p for p in check.check_html(html)))
+
+    def test_layer0_whitespace_is_not_counted(self):
+        html = HTML_OK.replace("<br></section>", "<p>" + "あ \n" * 590 + "</p></section>")
+        self.assertEqual(check.check_html(html), [])
+
     def test_long_list_inside_details_is_allowed(self):
         self.assertEqual(check.check_html(HTML_OK.replace("<li>6</li>", "<li>6</li><li>7</li>")), [])
 
@@ -231,6 +251,9 @@ class CheckCompanionTest(unittest.TestCase):
         self.dir = Path(self.tmp.name) / "cog-demo"
         (self.dir / "assets").mkdir(parents=True)
         (self.dir / "assets" / "page.html").write_text("", encoding="utf-8")
+        base = self.dir.parent / "cognizable"
+        base.mkdir()
+        (base / "SKILL.md").write_text("", encoding="utf-8")
 
     def test_valid_companion_has_no_problems(self):
         self.assertEqual(check.check_companion(COMPANION_OK, self.dir), [])
@@ -248,9 +271,14 @@ class CheckCompanionTest(unittest.TestCase):
         problems = check.check_companion(COMPANION_OK, self.dir)
         self.assertTrue(any("assets/page.html: ファイルがない" in p for p in problems))
 
+    def test_base_file_must_exist(self):
+        text = COMPANION_OK + "\n`cognizable/references/none.md` を読む。\n"
+        problems = check.check_companion(text, self.dir)
+        self.assertTrue(any("cognizable/references/none.md" in p for p in problems))
+
     def test_companion_dirs_skip_cognizable(self):
         root = Path(self.tmp.name)
-        (root / "cognizable").mkdir()
+        (root / "cognizable").mkdir(exist_ok=True)
         self.assertEqual([d.name for d in check.companion_dirs(root)], ["cog-demo"])
 
 

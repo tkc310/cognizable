@@ -23,8 +23,15 @@ SKILLS_ROOT = SKILL_DIR.parent
 BASE_SKILL = "cognizable"
 BASE_REFERENCE = "cognizable/SKILL.md"  # cog-* のスキルが、出力の決まりとして指すファイル
 SKILL_LINK = re.compile(r"`((?:assets|references)/[\w./-]+)`")
+BASE_LINK = re.compile(r"`(cognizable/[\w./-]+)`")  # cog-* のスキルが指す、cognizable の中のファイル
 TEMPLATE_PATH = SKILL_DIR / "assets" / "template.html"
-REFERENCES = ("references/transform.md", "references/design.md", "references/code.md", "assets/template.html")
+REFERENCES = (
+    "references/transform.md",
+    "references/design.md",
+    "references/code.md",
+    "references/dialogue.md",
+    "assets/template.html",
+)
 
 # デザイン規則（references/design.md）の上限と下限
 MEASURE_MAX_EM = 40.0  # D1
@@ -33,6 +40,8 @@ SEMANTIC_COLORS_MAX = 4  # D5
 SETTINGS_MAX = 4  # D13
 L1_BLOCKS_MAX = 4
 VISIBLE_LIST_MAX = 4  # R5: 覚えさせる項目は4つまで
+ITEM_SENTENCES_MAX = 2  # R5: 箇条書きの1項目は2文まで
+L0_CHARS_MAX = 600  # references/transform.md: L0 の文字数の上限（空白を除く）。開始値
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 FORBIDDEN_HTML = (
     (re.compile(r"text-align\s*:\s*justify", re.I), "D2: 両端揃え（text-align: justify）を使っている"),
@@ -190,6 +199,9 @@ def check_companion(text: str, skill_dir: Path) -> list[str]:
     for rel in sorted(set(SKILL_LINK.findall(text))):
         if not (skill_dir / rel).is_file():
             problems.append(f"skills/{skill_dir.name}/{rel}: ファイルがない")
+    for rel in sorted(set(BASE_LINK.findall(text))):
+        if not (skill_dir.parent / rel).is_file():
+            problems.append(f"{where}: 指している skills/{rel} がない")
     return problems
 
 
@@ -213,6 +225,8 @@ class _Structure(HTMLParser):
         self.has_nav = False
         self.ids: set[str] = set()
         self.selects = 0
+        self.l0_chars = 0
+        self.long_items: list[int] = []
 
     def _inside(self, tag: str) -> bool:
         return any(node["tag"] == tag for node in self.stack)
@@ -258,9 +272,27 @@ class _Structure(HTMLParser):
             and not self._inside("details")
             and not self._inside("nav")
         )
+        visible_item = tag == "li" and bool(self.stack) and self.stack[-1]["visible"]
         self.stack.append(
-            {"tag": tag, "layer": layer, "items": 0, "summary": False, "back": False, "visible": visible}
+            {
+                "tag": tag,
+                "layer": layer,
+                "items": 0,
+                "summary": False,
+                "back": False,
+                "visible": visible,
+                "visible_item": visible_item,
+                "sentences": 0,
+            }
         )
+
+    def handle_data(self, data: str) -> None:
+        if self._layer() == "0" and not self._inside("script") and not self._inside("style"):
+            self.l0_chars += len(re.sub(r"\s+", "", data))
+        for node in reversed(self.stack):
+            if node["visible_item"]:
+                node["sentences"] += data.count("。")
+                break
 
     def handle_endtag(self, tag: str) -> None:
         if tag in VOID_TAGS or not any(node["tag"] == tag for node in self.stack):
@@ -278,6 +310,8 @@ class _Structure(HTMLParser):
             self.long_lists.append((node["tag"], node["items"]))
         if node["layer"] == "1" and not node["back"]:
             self.l1_without_back += 1
+        if node["visible_item"] and node["sentences"] > ITEM_SENTENCES_MAX:
+            self.long_items.append(node["sentences"])
 
     def close(self) -> None:
         super().close()
@@ -340,6 +374,12 @@ def check_html(text: str, where: str = "HTML") -> list[str]:
         problems.append(
             f"{where}: R5: L0 か L1 に、{VISIBLE_LIST_MAX} 項目を超えるリストがある（{tag}、{count} 項目）"
         )
+    for count in parser.long_items:
+        problems.append(
+            f"{where}: R5: L0 か L1 の箇条書きに、{ITEM_SENTENCES_MAX} 文を超える項目がある（{count} 文）"
+        )
+    if parser.l0_chars > L0_CHARS_MAX:
+        problems.append(f"{where}: L0 の文字数が {L0_CHARS_MAX} 字を超えている（{parser.l0_chars} 字）")
     if parser.details_without_summary:
         problems.append(f"{where}: D10: summary のない details が {parser.details_without_summary} 個ある")
     if not parser.has_nav:
